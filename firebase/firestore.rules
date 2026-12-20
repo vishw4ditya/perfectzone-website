@@ -1,0 +1,103 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Helper: check if the request is from an active authorized admin
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        && get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.get('isActive', true) == true
+        && (
+          get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.get('role', '') == 'perfect'
+          || get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.get('isActive', false) == true
+        );
+    }
+
+    function isValidUrl(url) {
+      return url is string && (
+        url == '' ||
+        url.matches('^https?://.*') ||
+        url.matches('^data:image/(jpeg|jpg|png|webp|gif|svg\\+xml);base64,.*')
+      );
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    // Admins collection: never allow public creation or role escalation
+    match /admins/{uid} {
+      allow read: if isSignedIn() && (request.auth.uid == uid || isAdmin());
+      allow write: if false; // Manage admin accounts via Firebase Console / Admin SDK only
+    }
+
+    // Products: public reads active products; admins have full access with validation
+    match /products/{productId} {
+      allow read: if resource.data.isActive == true || isAdmin();
+      allow create, update: if isAdmin()
+        && isValidString(request.resource.data.name, 2, 150)
+        && isValidString(request.resource.data.slug, 2, 160)
+        && request.resource.data.price is number
+        && request.resource.data.price >= 0
+        && isValidUrl(request.resource.data.imageUrl);
+      allow delete: if isAdmin();
+    }
+
+    // Categories: public reads active categories; admins have full access
+    match /categories/{categoryId} {
+      allow read: if resource.data.isActive == true || isAdmin();
+      allow create, update: if isAdmin()
+        && isValidString(request.resource.data.name, 2, 100)
+        && isValidUrl(request.resource.data.imageUrl);
+      allow delete: if isAdmin();
+    }
+
+    // Services: public reads active services; admins have full access
+    match /services/{serviceId} {
+      allow read: if resource.data.isActive == true || isAdmin();
+      allow create, update: if isAdmin()
+        && isValidString(request.resource.data.title, 2, 120);
+      allow delete: if isAdmin();
+    }
+
+    // Blogs: public reads published blogs; admins have full access
+    match /blogs/{blogId} {
+      allow read: if resource.data.isPublished == true || isAdmin();
+      allow create, update: if isAdmin()
+        && isValidString(request.resource.data.title, 3, 180)
+        && isValidString(request.resource.data.slug, 3, 200);
+      allow delete: if isAdmin();
+    }
+
+    // Testimonials: public reads published testimonials; admins have full access
+    match /testimonials/{testimonialId} {
+      allow read: if resource.data.isPublished == true || isAdmin();
+      allow create, update: if isAdmin()
+        && isValidString(request.resource.data.name, 2, 100)
+        && request.resource.data.rating is number
+        && request.resource.data.rating >= 1
+        && request.resource.data.rating <= 5;
+      allow delete: if isAdmin();
+    }
+
+    // Settings: public can read website settings; admins can update
+    match /settings/{docId} {
+      allow read: if true;
+      allow create, update: if isAdmin();
+      allow delete: if false;
+    }
+
+    // Enquiries: public can create validated enquiries; only admins can read/update/delete
+    match /enquiries/{enquiryId} {
+      allow create: if isValidString(request.resource.data.name, 2, 100)
+        && isValidString(request.resource.data.phone, 7, 25)
+        && isValidString(request.resource.data.enquiryType, 2, 60)
+        && request.resource.data.status == 'New';
+      allow read, update, delete: if isAdmin();
+    }
+  }
+}

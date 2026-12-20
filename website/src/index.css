@@ -1,0 +1,28 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    font-family: 'Poppins', 'Inter', system-ui, sans-serif;
+    color: #172b36;
+  }
+
+  body {
+    overflow-x: hidden;
+  }
+}
+
+.water-gradient {
+  background: linear-gradient(135deg, #08a9e0 0%, #087fae 100%);
+}
+
+.water-soft-gradient {
+  background: linear-gradient(180deg, #e8f8fd 0%, #ffffff 100%);
+}
+
+.glass-panel {
+  background: rgba(255, 255, 255, 0.85);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
